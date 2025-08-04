@@ -9,14 +9,17 @@ const GAME = {
     width: 480,
     height: 640,
     background: darkGrayColor,
-    xAngle: 0,
-    yAngle: 0,
+    xAngle: 15,
+    yAngle: 15,
     dxAngle: 0,
     dyAngle: 0,
     depth: blockHeight * 2,
     xRad: 0,
     yRad: 0,
 }
+
+GAME.xRad = GAME.xAngle / 180 * Math.PI;
+GAME.yRad = GAME.yAngle / 180 * Math.PI;
 
 var dropBlockAudio = {
     src: new Audio('./audio/dropBlock.wav'),
