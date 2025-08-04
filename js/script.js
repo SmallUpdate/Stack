@@ -9,52 +9,94 @@ const GAME = {
     width: 480,
     height: 640,
     background: darkGrayColor,
+    xAngle: 0,
+    yAngle: 0,
+    dxAngle: 0,
+    dyAngle: 0,
+    depth: blockHeight * 2,
+    xRad: 0,
+    yRad: 0,
 }
 
-// let gameRunning = true;
+var dropBlockAudio = {
+    src: new Audio('./audio/dropBlock.wav'),
+}
+
+var loseAudio = {
+    src: new Audio('./audio/lose.wav'),
+}
+
+var startAudio = {
+    src: new Audio('./audio/start.wav'),
+}
+
+var perfectAudio = {
+    src: new Audio('./audio/perfect.wav'),
+}
+
+const maxTowerHeight = Math.floor(GAME.height / blockHeight * 0.5);
+const baseTowerWidth = GAME.width / 2;
+
+let gameRunning = false;
+let drawStatus;
+let maxScore = 0;
+let offSetY;
+let adminMode = false;
+
 let isAutoPlay = false;
 let autoPlayRandDist = getAutoPlayRandDist();
 
-let tower = [
-    {
-        color: whiteColor,
-        x: GAME.width / 4,
-        y: GAME.height - blockHeight,
-        width: GAME.width / 2,
-        height: blockHeight,
-    },
-];
-
-let trash = [];
-
-let block = {
-    color: orangeColor,
-    x: -tower[0].width,
-    y: GAME.height - blockHeight * 2,
-    dx: 2,
-    width: tower[0].width,
-    height: blockHeight,
-    score: 0,
-    maxScore: 0,
-}
+let tower;
+let trash;
+let block;
 
 const canvas = document.getElementById('canvas');
-const canvasContext = canvas.getContext('2d')
+const canvasContext = canvas.getContext('2d');
 
 canvas.width = GAME.width;
 canvas.height = GAME.height;
 
 drawBackground();
+drawText('Нажмите, чтобы начать', 24, GAME.width / 2, GAME.height / 2 - 12, 'center');
+
+function colorsToString(colors) {
+    return  'rgb(' + colors[0] + ', ' + colors[1] + ', ' + colors[2] +  ')';
+}
+
+function getRandomRGBColor() {
+    let rgbColor = [];
+    for (let i = 0; i < 3; i++) {
+        rgbColor.push(Math.floor(Math.random() * 128 + 128))
+    }
+    return colorsToString(rgbColor);
+}
+
+function getDarkerRGBColor(color, x) {
+    color = color.slice(4, -1);
+    let colors = color.split(', ');
+    for (let i = 0; i < 3; i++) {
+        colors[i] *= x;
+    }
+    return colorsToString(colors);
+}
 
 function drawBackground() {
     canvasContext.fillStyle = GAME.background;
     canvasContext.fillRect(0, 0, GAME.width, GAME.height);
 }
 
+function drawText(text, size, x, y, align) {
+    canvasContext.fillStyle = whiteColor;
+    canvasContext.font = size + 'px Monospace';
+    canvasContext.textAlign = align;
+    canvasContext.fillText(text, x, y);    
+}
+
 function drawTower() {
     for (let i = 0; i < tower.length; i++) {
         canvasContext.fillStyle = tower[i].color;
         canvasContext.fillRect(tower[i].x, tower[i].y, tower[i].width, tower[i].height);
+        drawLeftAndTop(tower[i]);
     }
 }
 
@@ -62,12 +104,51 @@ function drawTrash() {
     for (let i = 0; i < trash.length; i++) {
         canvasContext.fillStyle = trash[i].color;
         canvasContext.fillRect(trash[i].x, trash[i].y, trash[i].width, trash[i].height);
+        drawLeftAndTop(trash[i]);
     }
 }
-
 function drawBlock() {
     canvasContext.fillStyle = block.color;
     canvasContext.fillRect(block.x, block.y, block.width, block.height);
+    drawLeftAndTop(block);
+}
+
+function drawLeftAndTop(object) {
+    canvasContext.fillStyle = getDarkerRGBColor(object.color, 0.6);
+    // canvasContext.fillStyle = object.color + '80';
+    canvasContext.beginPath();
+    canvasContext.moveTo(object.x, object.y);
+    canvasContext.lineTo(object.x - GAME.depth * Math.sin(GAME.xRad) * Math.cos(GAME.xRad), object.y - GAME.depth * Math.sin(GAME.yRad) * Math.cos(GAME.yRad));
+    canvasContext.lineTo(object.x - GAME.depth * Math.sin(GAME.xRad) * Math.cos(GAME.xRad), object.y + object.height - GAME.depth * Math.sin(GAME.yRad) * Math.cos(GAME.yRad));
+    canvasContext.lineTo(object.x, object.y + object.height);
+    canvasContext.closePath();
+    canvasContext.fill();
+
+    canvasContext.fillStyle = getDarkerRGBColor(object.color, 0.8);
+    // canvasContext.fillStyle = object.color + 'B0';
+    canvasContext.beginPath();
+    canvasContext.moveTo(object.x, object.y);
+    canvasContext.lineTo(object.x - GAME.depth * Math.sin(GAME.xRad) * Math.cos(GAME.xRad), object.y - GAME.depth * Math.sin(GAME.yRad) * Math.cos(GAME.yRad));
+    canvasContext.lineTo(object.x + object.width - GAME.depth * Math.sin(GAME.xRad) * Math.cos(GAME.xRad), object.y - GAME.depth * Math.sin(GAME.yRad) * Math.cos(GAME.yRad));
+    canvasContext.lineTo(object.x + object.width, object.y);
+    canvasContext.closePath();
+    canvasContext.fill();
+}
+
+function drawScore() {
+    drawText('Счёт: ' + block.score, 20, 20, 40, 'left');
+    drawText('Макс. счёт: ' + maxScore, 20, GAME.width - 20, 40, 'right');
+}
+
+function updateGame() {
+    if ((GAME.xAngle < 45 && GAME.dxAngle > 0) || (GAME.xAngle > 0 && GAME.dxAngle < 0) || adminMode) {
+        GAME.xAngle += GAME.dxAngle;
+        GAME.xRad = GAME.xAngle / 180 * Math.PI;
+    }
+    if ((GAME.yAngle < 45 && GAME.dyAngle > 0) || (GAME.yAngle > 0 && GAME.dyAngle < 0) || adminMode) {
+        GAME.yAngle += GAME.dyAngle;
+        GAME.yRad = GAME.yAngle / 180 * Math.PI;
+    }
 }
 
 function updateBlock() {
@@ -75,7 +156,10 @@ function updateBlock() {
     if ((block.x + block.width >= GAME.width && block.dx > 0) || (block.x <= 0 && block.dx < 0)) {
         block.dx = -block.dx;
     }
-    if (isAutoPlay) {
+    if (offSetY > 0) {
+        block.y++;
+    }
+    if (isAutoPlay && gameRunning) {
         let lastBlockIndex = tower.length - 1;
         if ((block.x + autoPlayRandDist >= tower[lastBlockIndex].x && block.dx > 0) || (block.x + block.width - autoPlayRandDist <= tower[lastBlockIndex].x + tower[lastBlockIndex].width && block.dx < 0)) {
             dropBlock();
@@ -85,75 +169,104 @@ function updateBlock() {
 }
 
 function updateTrash() {
-    for (let i = 0; i < trash.length; i++) {
+    for (let i = trash.length - 1; i >= 0; i--) {
         trash[i].vy += trash[i].ay;
         trash[i].y += trash[i].vy;
         trash[i].x += trash[i].vx;
-    }
-    for (let i = 0; i < trash.length; i++) {
-        if (trash[i].y > GAME.height) {
-            trash.shift();
+        if (offSetY > 0) {
+            trash[i].y++;
+        }
+        if (i === 0) {
+            if (trash[0].y - GAME.depth * Math.sin(GAME.yRad) * Math.cos(GAME.yRad) > GAME.height) {
+                trash.shift();
+            }
         }
     }
 }
 
-function drawScore() {
-    canvasContext.fillStyle = whiteColor;
-    canvasContext.font = '24px Monospace';
-    canvasContext.textAlign = 'center';
-    canvasContext.fillText('Счёт: ' + block.score, GAME.width / 2, 60);
-    canvasContext.fillText('Макс. счёт: ' + block.maxScore, GAME.width / 2, 90);
+function updateTower() {
+    if (offSetY > 0) {
+        for (let i = tower.length - 1; i >= 0; i--) {
+            tower[i].y++;
+            if (tower[i].y - GAME.depth * Math.sin(GAME.yRad) * Math.cos(GAME.yRad) > GAME.height) tower.shift();
+        }
+        offSetY--;
+    }
 }
 
 function drawFrame() {
     canvasContext.clearRect(0, 0, GAME.width, GAME.height);
     drawBackground();
-    drawTower();
-    drawTrash();
-    drawBlock();
-    drawScore();
+    updateGame();
     updateBlock();
     updateTrash();
+    updateTower();
+    drawTower();
+    drawBlock();
+    drawTrash();
+    drawScore();
 }
 
 function play() {
     drawFrame();
-    requestAnimationFrame(play);
+    drawStatus = requestAnimationFrame(play);
 }
-
-play();
 
 function getAutoPlayRandDist() {
     return Math.ceil(Math.random() * 16) - 8;
 }
 
 function autoPlay() {
-    isAutoPlay = !isAutoPlay;
+    if (gameRunning) isAutoPlay = !isAutoPlay;
 }
 
 function addScore() {
     block.score++;
-    block.maxScore = Math.max(block.score, block.maxScore);
+    if (block.score > maxScore) {
+        maxScore = block.score;
+    }
+}
+
+function endGame() {
+    playAudio(loseAudio);
+    cancelAnimationFrame(drawStatus);
+    gameRunning = false;
+    isAutoPlay = false;
+    canvasContext.fillStyle = '#000000A0';
+    canvasContext.fillRect(0, 0, GAME.width, GAME.height);
+    drawText('Поражение', 36, GAME.width / 2, 240, 'center');
+    drawText('Нажмите, чтобы', 24, GAME.width / 2, GAME.height / 2 - 26, 'center');
+    drawText('начать заново', 24, GAME.width / 2, GAME.height / 2 + 2, 'center');
+}
+
+function playAudio(audio) {
+    audio.src.currentTime = 0;
+    audio.src.play();
 }
 
 function dropBlock() {
-    let lastBlockIndex = tower.length - 1;
-    let differenceWidth = Math.abs(tower[lastBlockIndex].x - block.x);
+    let differenceWidth = Math.abs(tower[tower.length - 1].x - block.x);
     let matchingWidth = block.width - differenceWidth;
-    if (matchingWidth > 0) {
-        let trashX = Math.min(tower[lastBlockIndex].x, block.x);
+    if (matchingWidth > 0 || adminMode) {
+        if (differenceWidth === 0) {
+            playAudio(perfectAudio);
+            addScore();
+        } else {
+            playAudio(dropBlockAudio);
+        }
+        let trashX = Math.min(tower[tower.length - 1].x, block.x);
         let trashVx = -1;
-        if (block.x > tower[lastBlockIndex].x) {
-            trashX = Math.min(tower[lastBlockIndex].x, block.x) + block.width;
+        if (block.x > tower[tower.length - 1].x) {
+            trashX = Math.min(tower[tower.length - 1].x, block.x) + block.width;
             trashVx = -trashVx;
         }
         trash.push(
             {
-                color: lightGrayColor,
+                color: block.color,
                 x: trashX,
                 y: block.y,
-                vy: -3,
-                vx: trashVx,
+                vy: -6,
+                vx: trashVx * 4,
                 ay: 0.2,
                 width: differenceWidth,
                 height: blockHeight,
@@ -162,23 +275,23 @@ function dropBlock() {
         addScore();
         tower.push(
             {
-                color: whiteColor,
-                x: Math.max(tower[lastBlockIndex].x, block.x),
-                y: GAME.height - 20 * (tower.length + 1),
+                color: block.color,
+                // color: whiteColor,
+                x: Math.max(tower[tower.length - 1].x, block.x),
+                y: block.y,
                 width: matchingWidth,
                 height: blockHeight,
             }
         );
-        if (tower.length > 24) {
-            tower.shift();
-            for (let i = 0; i < tower.length; i++) {
-                tower[i].y += blockHeight;
-            }
-            for (let i = 0; i < trash.length; i++) {
-                trash[i].y += blockHeight;
-            }
+        block.y -= blockHeight;
+        block.color = getRandomRGBColor();
+        if (tower.length > maxTowerHeight) {
+            offSetY += blockHeight;
+            // for (let i = 0; i < tower.length; i++) {
+            //     tower[i].y += blockHeight;
+            // }
         } else {
-            block.y -= blockHeight;
+            // block.y -= blockHeight;
         }
         block.width = matchingWidth;
         if (block.dx > 0) {
@@ -187,15 +300,78 @@ function dropBlock() {
             block.x = -block.width;
         }
         block.dx = -block.dx;
+    } else {
+        endGame();
+    }
+}
+
+function start() {
+    playAudio(startAudio);
+    tower = [
+        {
+            color: getRandomRGBColor(),
+            x: (GAME.width - baseTowerWidth) / 2,
+            y: GAME.height - blockHeight,
+            width: baseTowerWidth,
+            height: blockHeight,
+        },
+    ];
+    trash = [];
+    block = {
+        color: getRandomRGBColor(),
+        x: -tower[0].width,
+        y: GAME.height - blockHeight * 2,
+        dx: 4,
+        width: tower[0].width,
+        height: blockHeight,
+        score: 0,
+    }
+    offSetY = 0;
+    gameRunning = true;
+    play();
+}
+
+function click() {
+    if (gameRunning) {
+        dropBlock();
+    } else {
+        start();
     }
 }
 
 function onCanvasClick(event) {
-    dropBlock();
+    click();
+}
+
+function onCanvasKeyDown(event) {
+    if (event.key === ' ') click();
+    if (event.code == 'KeyW') GAME.dyAngle = 1;
+    if (event.code == 'KeyA') GAME.dxAngle = 1;
+    if (event.code == 'KeyS') GAME.dyAngle = -1;
+    if (event.code == 'KeyD') GAME.dxAngle = -1;
+    if (event.code == 'KeyQ') adminMode = !adminMode;
+}
+
+function onCanvasKeyUp(event) {
+    if (event.code == 'KeyW') GAME.dyAngle = 0;
+    if (event.code == 'KeyA') GAME.dxAngle = 0;
+    if (event.code == 'KeyS') GAME.dyAngle = 0;
+    if (event.code == 'KeyD') GAME.dxAngle = 0;
+}
+
+function onCanvasWheel(event) {
+    if (event.deltaY > 0) {
+        if (GAME.depth >= 5 || adminMode) GAME.depth -= 5;
+    } else {
+        if (GAME.depth < GAME.width / 4 || adminMode) GAME.depth += 5;
+    }
 }
 
 function initEventListeners() {
     window.addEventListener('click', onCanvasClick);
+    window.addEventListener('keydown', onCanvasKeyDown);
+    window.addEventListener('keyup', onCanvasKeyUp);
+    window.addEventListener('wheel', onCanvasWheel);
 }
 
 initEventListeners()
